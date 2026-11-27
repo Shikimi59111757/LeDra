@@ -53,6 +53,7 @@
         <button class="tab" data-tab="shapes">Формы</button>
         <button class="tab" data-tab="mannequin">Манекен</button>
         <button class="tab" data-tab="refs">Референсы</button>
+        <button class="tab" data-tab="works">Мои работы</button>
         <button class="tab" data-tab="links">Ссылки</button>
       </div>
       <div class="timer" id="timer" hidden></div>
@@ -71,6 +72,13 @@
           <p class="empty-title">Референсов пока нет</p>
           <p>Добавьте изображения в папку «Референсы»</p>
           <label class="btn primary">Выбрать изображения<input type="file" class="addFiles" accept="image/*" multiple hidden></label>
+        </div>
+      </div>
+      <div id="viewWorks" hidden>
+        <div class="works-wrap">
+          <h2>Мои работы</h2>
+          <div id="worksGrid"></div>
+          <p class="works-empty" id="worksEmpty">Работ пока нет</p>
         </div>
       </div>
       <div id="viewLinks" hidden>
@@ -151,12 +159,27 @@
   </section>
 </div>
 
+<div class="lightbox" id="lightbox" hidden>
+  <div class="lb-stage" id="lbStage"><img id="lbImg" alt="" draggable="false"></div>
+  <div class="lb-top"><span class="lb-name" id="lbName"></span><span class="lb-count" id="lbCount"></span>
+    <div class="lb-tools">
+      <button class="lb-btn" id="lbOut" aria-label="Отдалить">−</button>
+      <button class="lb-btn lb-zoom" id="lbFit" aria-label="Вписать">100%</button>
+      <button class="lb-btn" id="lbIn" aria-label="Приблизить">+</button>
+      <button class="lb-btn" id="lbClose" aria-label="Закрыть">✕</button>
+    </div>
+  </div>
+  <button class="lb-nav lb-prev" id="lbPrev" aria-label="Предыдущая">‹</button>
+  <button class="lb-nav lb-next" id="lbNext" aria-label="Следующая">›</button>
+</div>
+
 <script src="app/three.min.js"></script>
 <script src="app/OrbitControls.js"></script>
 <script src="app/plan.js" charset="utf-8"></script>
 <script src="app/examples.js" charset="utf-8"></script>
 <script src="app/refs.js" charset="utf-8"></script>
 <script src="app/links.js" charset="utf-8"></script>
+<script src="app/works.js" charset="utf-8"></script>
 <script src="app/app.js" charset="utf-8"></script>
 </body>
 </html>

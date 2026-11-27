@@ -17,6 +17,15 @@ function Open-Program {
     }
     $js = 'window.REFS = [' + ($names -join ',') + '];'
     [System.IO.File]::WriteAllText((Join-Path $app 'refs.js'), $js, (New-Object System.Text.UTF8Encoding($false)))
+    $worksDir = Join-Path $root 'Работы'
+    if (-not (Test-Path $worksDir)) { New-Item -ItemType Directory -Path $worksDir | Out-Null }
+    $witems = @(Get-ChildItem -Path $worksDir -Recurse -File | Where-Object { $ext -contains $_.Extension.ToLower() })
+    $wnames = foreach ($f in $witems) {
+        $rel = $f.FullName.Substring($worksDir.Length).TrimStart([char[]]'\/').Replace('\','/')
+        '"' + $rel.Replace('\','\\').Replace('"','\"') + '"'
+    }
+    $wjs = 'window.WORKS = [' + ($wnames -join ',') + '];'
+    [System.IO.File]::WriteAllText((Join-Path $app 'works.js'), $wjs, (New-Object System.Text.UTF8Encoding($false)))
     Start-Process (Join-Path $root 'Программа.html')
 }
 

@@ -178,6 +178,7 @@ async function saveNow(files){
     const names = works.supported ? await works.save(files) : await works.download(files);
     pending = null;
     setDrop('ok', 'Сохранено: ' + names.join(', '));
+    gallery.add(names, files);
   } catch(err){
     const n = err && err.name;
     if (n === 'SecurityError' || n === 'NotAllowedError') setDrop('ask', 'Нажмите, чтобы сохранить в папку «Работы»');
@@ -218,6 +219,114 @@ document.addEventListener('paste', e => {
   if (f.length){ e.preventDefault(); saveWorks(f); }
 });
 
+/* ---------- мои работы: галерея ---------- */
+const gallery = (function(){
+  const list = (window.WORKS || []).map(n => ({ name: n, src: 'Работы/' + n.split('/').map(encodeURIComponent).join('/') }));
+  const parse = n => {
+    const m = n.replace(/^.*\//, '').match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\s+(\d+))?/);
+    if (!m) return { key: '0', day: 'Без даты', n: 0 };
+    const d = m[1].padStart(2, '0'), mo = m[2].padStart(2, '0');
+    return { key: `${m[3]}${mo}${d}`, day: `${d}.${mo}.${m[3]}`, n: +(m[4] || 0) };
+  };
+  function sorted(){
+    return list.map(w => Object.assign(w, parse(w.name)))
+      .sort((a, b) => b.key.localeCompare(a.key) || a.n - b.n || a.name.localeCompare(b.name));
+  }
+  let order = [];
+  function render(){
+    order = sorted();
+    const grid = $('worksGrid'); grid.innerHTML = '';
+    $('worksEmpty').hidden = order.length > 0;
+    let day = null, box = null, count = {};
+    order.forEach(w => { count[w.day] = (count[w.day] || 0) + 1; });
+    order.forEach((w, i) => {
+      if (w.day !== day){
+        day = w.day;
+        const h = document.createElement('div'); h.className = 'works-day';
+        h.innerHTML = '<b></b><span></span>';
+        h.firstChild.textContent = day; h.lastChild.textContent = count[day];
+        box = document.createElement('div'); box.className = 'works-grid';
+        grid.appendChild(h); grid.appendChild(box);
+      }
+      const b = document.createElement('button'); b.className = 'thumb'; b.title = w.name;
+      const img = document.createElement('img'); img.loading = 'lazy'; img.decoding = 'async'; img.alt = w.name; img.src = w.src;
+      b.appendChild(img); b.onclick = () => open(i); box.appendChild(b);
+    });
+  }
+  function add(names, files){
+    names.forEach((n, i) => { if (!list.some(w => w.name === n)) list.push({ name: n, src: URL.createObjectURL(files[i]) }); });
+    if (tab === 'works') render();
+  }
+
+  /* просмотр */
+  const lb = $('lightbox'), stage = $('lbStage'), img = $('lbImg');
+  let cur = 0, s = 1, fit = 1, x = 0, y = 0;
+  function apply(){
+    img.style.transform = `translate(${x}px,${y}px) scale(${s})`;
+    $('lbFit').textContent = Math.round(s * 100) + '%';
+  }
+  function clamp(){
+    const W = stage.clientWidth, H = stage.clientHeight, w = img.naturalWidth * s, h = img.naturalHeight * s;
+    x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, x));
+    y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, y));
+  }
+  function toFit(){
+    const W = stage.clientWidth, H = stage.clientHeight;
+    fit = Math.min(W / img.naturalWidth, H / img.naturalHeight, 1) * 0.94;
+    s = fit; clamp(); apply();
+  }
+  function zoomAt(f, cx, cy){
+    const ns = Math.min(Math.max(s * f, fit * 0.5), 8);
+    x = cx - (cx - x) * ns / s; y = cy - (cy - y) * ns / s; s = ns; clamp(); apply();
+  }
+  function show(i){
+    cur = (i + order.length) % order.length;
+    const w = order[cur];
+    $('lbName').textContent = w.name.replace(/^.*\//, '').replace(/\.[^.]+$/, '');
+    $('lbCount').textContent = `${cur + 1} из ${order.length}`;
+    $('lbPrev').disabled = $('lbNext').disabled = order.length < 2;
+    img.onload = toFit; img.src = w.src;
+    if (img.complete && img.naturalWidth) toFit();
+  }
+  function open(i){ lb.hidden = false; show(i); }
+  function close(){ lb.hidden = true; img.removeAttribute('src'); }
+  $('lbClose').onclick = close;
+  $('lbPrev').onclick = () => show(cur - 1);
+  $('lbNext').onclick = () => show(cur + 1);
+  const mid = () => [stage.clientWidth / 2, stage.clientHeight / 2];
+  $('lbIn').onclick = () => zoomAt(1.4, ...mid());
+  $('lbOut').onclick = () => zoomAt(1 / 1.4, ...mid());
+  $('lbFit').onclick = () => { if (Math.abs(s - fit) > 0.001) toFit(); else zoomAt(1 / s, ...mid()); };
+  stage.addEventListener('wheel', e => { e.preventDefault(); const r = stage.getBoundingClientRect(); zoomAt(Math.exp(-e.deltaY * 0.0015), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
+  stage.addEventListener('dblclick', e => { const r = stage.getBoundingClientRect(); if (s > fit * 1.05) toFit(); else zoomAt(2.5 * fit / s, e.clientX - r.left, e.clientY - r.top); });
+  const pts = new Map(); let last = null, moved = false;
+  stage.addEventListener('pointerdown', e => { stage.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]); last = null; moved = false; stage.classList.add('dragging'); });
+  stage.addEventListener('pointermove', e => {
+    if (!pts.has(e.pointerId)) return;
+    const prev = pts.get(e.pointerId); pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1){ x += e.clientX - prev[0]; y += e.clientY - prev[1]; if (Math.abs(e.clientX - prev[0]) + Math.abs(e.clientY - prev[1]) > 2) moved = true; clamp(); apply(); }
+    else if (pts.size === 2){
+      const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]), r = stage.getBoundingClientRect();
+      if (last) zoomAt(d / last, (a[0] + b[0]) / 2 - r.left, (a[1] + b[1]) / 2 - r.top);
+      last = d; moved = true;
+    }
+  });
+  const up = e => { pts.delete(e.pointerId); last = null; if (!pts.size) stage.classList.remove('dragging'); };
+  stage.addEventListener('pointerup', up); stage.addEventListener('pointercancel', up);
+  stage.addEventListener('click', e => { if (!moved && e.target === stage) close(); });
+  document.addEventListener('keydown', e => {
+    if (lb.hidden) return;
+    if (e.key === 'Escape'){ e.stopImmediatePropagation(); close(); }
+    else if (e.key === 'ArrowRight') show(cur + 1);
+    else if (e.key === 'ArrowLeft') show(cur - 1);
+    else if (e.key === '+' || e.key === '=') zoomAt(1.4, ...mid());
+    else if (e.key === '-') zoomAt(1 / 1.4, ...mid());
+    else if (e.key === '0') toFit();
+  }, true);
+  window.addEventListener('resize', () => { if (!lb.hidden) toFit(); });
+  return { render, add };
+})();
+
 /* ---------- вкладки ---------- */
 let tab = 'mannequin';
 const VIEW_NAMES = { shapes: 'Формы', mannequin: 'Манекен', refs: 'Референсы' };
@@ -226,10 +335,12 @@ function setTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   const is3d = t === 'shapes' || t === 'mannequin';
   const tool = document.querySelector('.tool');
-  tool.classList.remove('mode-shapes','mode-mannequin','mode-refs','mode-links'); tool.classList.add('mode-'+t);
+  tool.classList.remove('mode-shapes','mode-mannequin','mode-refs','mode-links','mode-works'); tool.classList.add('mode-'+t);
   $('view3d').style.display = is3d ? '' : 'none';
   $('viewRefs').hidden = t !== 'refs';
   $('viewLinks').hidden = t !== 'links';
+  $('viewWorks').hidden = t !== 'works';
+  if (t === 'works') gallery.render();
   showCover(false);
   if (is3d) three.mode(t);
   else if (t === 'refs') showRef(refIdx < 0 ? randomRefIndex() : refIdx);
@@ -237,7 +348,7 @@ function setTab(t){
   restartTimer();
 }
 function updateCaptions(){
-  if (tab === 'links'){ $('capView').textContent = ''; $('capInfo').textContent = ''; return; }
+  if (tab === 'links' || tab === 'works'){ $('capView').textContent = ''; $('capInfo').textContent = ''; return; }
   if (tab === 'refs'){
     $('capView').textContent = refIdx >= 0 ? refs[refIdx].name.replace(/^.*\//,'') : '';
     $('capInfo').textContent = refIdx >= 0 ? `Изображение ${refIdx+1} из ${refs.length}` : '';
@@ -257,7 +368,7 @@ let tLeft = 0, tHandle = null;
 function restartTimer(){
   clearInterval(tHandle);
   const sec = timerSec;
-  if (!sec || tab === 'links'){ $('timer').hidden = true; return; }
+  if (!sec || tab === 'links' || tab === 'works'){ $('timer').hidden = true; return; }
   tLeft = sec; tick();
   tHandle = setInterval(() => { tLeft--; if (tLeft <= 0){ beep(); nextThing(); tLeft = sec; } tick(); }, 1000);
 }
